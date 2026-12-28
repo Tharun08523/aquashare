@@ -1,0 +1,13 @@
+station_code,station_name,latitude,longitude,observed_on,depth_mbgl
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2021-11-15,5.8
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2022-11-15,5.7
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2023-11-15,5.9
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2024-11-15,5.8
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2025-11-15,5.9
+SIM-GW-TDV-03,Tindivanam Observation Well (Simulated),12.2380,79.6580,2026-11-15,5.8
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2021-11-15,8.4
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2022-11-15,8.0
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2023-11-15,7.6
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2024-11-15,7.3
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2025-11-15,7.0
+SIM-GW-KDM-04,Kandamangalam Piezometer (Simulated),11.9020,79.6150,2026-11-15,6.7

@@ -1,0 +1,13 @@
+station_code,station_name,latitude,longitude,observed_on,rainfall_mm,normal_mm
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-07-01,79.5,85.0
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-08-01,102.0,118.0
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-09-01,115.4,126.0
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-10-01,168.0,205.0
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-11-01,,248.0
+SIM-RF-MLM-03,Mailam Rain Gauge (Sample),12.1320,79.6150,2026-12-01,58.2,92.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-07-01,94.0,96.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-08-01,121.5,130.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-09-01,142.0,138.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-10-01,234.0,228.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-11-01,268.5,274.0
+SIM-RF-MRK-04,Marakkanam Coastal Gauge (Sample),12.1910,79.9210,2026-12-01,88.0,104.0
