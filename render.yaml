@@ -1,0 +1,25 @@
+# Render Blueprint for AquaShare FastAPI Backend
+# Note: Runs from repo root so backend/app/services/seed.py can read data/processed/*_osm.geojson.
+services:
+  - type: web
+    name: aquashare-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: AQUASHARE_ENV
+        value: production
+      - key: AQUASHARE_SEED_SAMPLE_DATA
+        value: "true"
+      - key: AQUASHARE_SECRET_KEY
+        generateValue: true
+      - key: AQUASHARE_CORS_ORIGINS
+        sync: false
+      - key: AQUASHARE_DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: AQUASHARE_DEMO_ANALYST_PASSWORD
+        sync: false
