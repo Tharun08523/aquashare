@@ -39,8 +39,15 @@ const NAV_ITEMS = [
   { id: "admin", label: "Admin Console", icon: ShieldCheck },
 ];
 
+const REGION_OPTIONS = [
+  { slug: "all", label: "Villupuram & Puducherry" },
+  { slug: "villupuram", label: "Villupuram District, TN" },
+  { slug: "puducherry", label: "Puducherry District" },
+];
+
 export default function App() {
   const [page, setPage] = useState("dashboard");
+  const [region, setRegion] = useState("all");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [user, setUser] = useState(() => loadSavedUser());
 
@@ -53,16 +60,18 @@ export default function App() {
   const [sources, setSources] = useState([]);
   const [apiError, setApiError] = useState("");
 
+  const regionLabel = REGION_OPTIONS.find((r) => r.slug === region)?.label || "Villupuram & Puducherry";
+
   const loadAll = useCallback(async () => {
     setApiError("");
     try {
       const [sum, ar, wb, st, rep, rf, src] = await Promise.all([
-        api.dashboardSummary(),
-        api.areas(),
-        api.waterbodies(),
-        api.stations(),
-        api.publicReports(),
-        api.rainfall(),
+        api.dashboardSummary(region),
+        api.areas(undefined, region),
+        api.waterbodies({ region }),
+        api.stations(undefined, region),
+        api.publicReports(region),
+        api.rainfall(undefined, region),
         api.sources(),
       ]);
       setSummary(sum);
@@ -75,7 +84,7 @@ export default function App() {
     } catch (err) {
       setApiError(`Could not reach AquaShare API: ${err.message}`);
     }
-  }, []);
+  }, [region]);
 
   useEffect(() => {
     loadAll();
@@ -103,7 +112,7 @@ export default function App() {
           </div>
           <div style={{ minWidth: 0 }}>
             <div className="brand-title">AquaShare</div>
-            <div className="brand-subtitle">Villupuram GIS</div>
+            <div className="brand-subtitle">Villupuram · Puducherry</div>
           </div>
           <button
             className="mobile-menu-btn"
@@ -139,7 +148,7 @@ export default function App() {
           <div style={{ color: "rgba(255,255,255,0.9)", fontWeight: 500 }}>
             Every Drop Matters. Every Region Counts.
           </div>
-          <div style={{ marginTop: 4 }}>MVP v1.0 · Villupuram</div>
+          <div style={{ marginTop: 4 }}>MVP v1.1 · Multi-Region</div>
         </div>
       </aside>
 
@@ -153,19 +162,37 @@ export default function App() {
             >
               <Menu size={18} />
             </button>
-            <div className="district-pill">
+            <label className="district-pill" style={{ cursor: "pointer" }}>
               <MapPin size={14} color="#006971" />
-              <span>Villupuram District, TN</span>
-            </div>
+              <select
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                aria-label="Select region"
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  fontFamily: "var(--font-sans)",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: "var(--text-primary)",
+                  cursor: "pointer",
+                  outline: "none",
+                }}
+              >
+                {REGION_OPTIONS.map((opt) => (
+                  <option key={opt.slug} value={opt.slug}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="topbar-right">
-            {summary?.demo_banner_active && (
-              <span className="sync-chip">
-                <span className="sync-dot" />
-                Sample / Demo Mode
-              </span>
-            )}
+            <span className="sync-chip" style={{ background: "var(--fresh-green-tint)", color: "var(--fresh-green-dark)" }}>
+              <span className="sync-dot" style={{ background: "var(--fresh-green)" }} />
+              OSM GIS Active · Sample Monitoring
+            </span>
             <button className="user-chip" onClick={() => navigate("admin")}>
               <span className="user-avatar">
                 {user ? user.username.slice(0, 2).toUpperCase() : "PV"}
@@ -191,6 +218,7 @@ export default function App() {
           {page === "dashboard" && (
             <DashboardPage
               summary={summary}
+              regionLabel={regionLabel}
               areas={areas}
               waterbodies={waterbodies}
               stations={stations}
@@ -201,6 +229,7 @@ export default function App() {
           )}
           {page === "map" && (
             <MapPage
+              regionLabel={regionLabel}
               areas={areas}
               waterbodies={waterbodies}
               stations={stations}

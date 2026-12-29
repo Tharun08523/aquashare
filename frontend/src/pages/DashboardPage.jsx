@@ -22,6 +22,7 @@ import WaterMapCanvas from "../components/WaterMapCanvas.jsx";
 
 export default function DashboardPage({
   summary,
+  regionLabel = "Villupuram & Puducherry",
   areas,
   waterbodies,
   stations,
@@ -46,10 +47,10 @@ export default function DashboardPage({
     <div>
       <div className="page-header">
         <div>
-          <h1>District Water Intelligence Overview</h1>
+          <h1>{regionLabel} — Water Intelligence Overview</h1>
           <p className="page-subtitle">
-            Unified surface water, groundwater, rainfall, and verified community observations for
-            Villupuram District, Tamil Nadu.
+            Real OpenStreetMap district boundaries and named waterbody polygons paired with
+            labelled sample/simulated rainfall, groundwater, and community observations.
           </p>
         </div>
         <div className="header-actions">
@@ -64,18 +65,18 @@ export default function DashboardPage({
         </div>
       </div>
 
-      {summary?.demo_banner_active && (
-        <div className="banner banner-amber" role="status">
-          <div className="banner-left">
-            <Info size={18} />
-            <span>
-              <strong>Sample &amp; Simulated Data Active:</strong> Values below demonstrate platform
-              workflows while awaiting official TNGIS, CGWB, IMD, and India-WRIS dataset imports.
-            </span>
-          </div>
-          <span className="badge badge-outline">Awaiting Government Data</span>
+      <div className="banner banner-info" role="status">
+        <div className="banner-left">
+          <Info size={18} />
+          <span>
+            <strong>Data Provenance:</strong> District boundaries &amp; named waterbody polygons are{" "}
+            <strong>actual OpenStreetMap (ODbL 1.0)</strong> layers. Rainfall, groundwater, and
+            satellite series are <strong>Sample / Simulated</strong> awaiting official IMD, CGWB &amp;
+            TNGIS/Puducherry PWD imports.
+          </span>
         </div>
-      )}
+        <span className="badge badge-actual">Actual GIS · Sample Metrics</span>
+      </div>
 
       {!summary?.has_any_data && (
         <div className="banner banner-info">
@@ -94,7 +95,7 @@ export default function DashboardPage({
         <div className="card card-interactive">
           <div className="kpi-top">
             <span className="kpi-label">Mapped Waterbodies</span>
-            <DataTypeBadge type={wb?.data_types?.[0] || "sample"} />
+            <DataTypeBadge type={wb?.data_types?.includes("actual") ? "actual" : "sample"} />
           </div>
           <div className="kpi-value-row tabular">
             <span className="kpi-value">{wb ? wb.total : "No data"}</span>
@@ -106,7 +107,7 @@ export default function DashboardPage({
               : "No records loaded"}
           </div>
           <div className="kpi-footer">
-            <span>{wb?.sources?.[0] ? "Sample GIS Register" : "No source"}</span>
+            <span>{wb?.actual_count > 0 ? "OpenStreetMap (ODbL)" : "Sample GIS Register"}</span>
             <span className="mono">{wb?.last_updated || "—"}</span>
           </div>
         </div>
@@ -191,12 +192,12 @@ export default function DashboardPage({
           <div className="card-header">
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h2 className="card-title">Villupuram District GIS Water Map</h2>
-                <DataTypeBadge type="sample" />
+                <h2 className="card-title">{regionLabel} GIS Water Map</h2>
+                <DataTypeBadge type="actual" />
               </div>
               <p className="card-subtitle">
-                Schematic preview awaiting official TNGIS / India-WRIS GeoJSON boundary and
-                waterbody layers.
+                Real OpenStreetMap boundaries &amp; named waterbody polygons (Kazhuveli Eri,
+                Marakkanam Lake, Usteri Lake, Bahour Lake &amp; more).
               </p>
             </div>
             <button className="btn btn-sm btn-secondary" onClick={() => onNavigate("map")}>

@@ -84,7 +84,32 @@ def _approx_coord(val: Optional[float]) -> Optional[float]:
     return round(val, 2)
 
 
-# --- Health ---
+REGION_MAP = {
+    "villupuram": {"label": "Villupuram District, TN", "match": "villupuram", "center": [12.06, 79.52], "zoom": 10},
+    "puducherry": {"label": "Puducherry District", "match": "puducherry", "center": [11.93, 79.77], "zoom": 11},
+}
+
+
+def _region_area_ids(db: Session, region: Optional[str]) -> Optional[List[int]]:
+    """Return all area IDs (district + child blocks) matching a region slug, or None for all."""
+    if not region or region.lower() == "all":
+        return None
+    slug = region.lower().strip()
+    meta = REGION_MAP.get(slug)
+    if not meta:
+        return None
+    keyword = meta["match"]
+    districts = db.query(Area.id).filter(
+        Area.level == "district", Area.name.ilike(f"%{keyword}%")
+    ).all()
+    d_ids = [d[0] for d in districts]
+    if not d_ids:
+        return []
+    children = db.query(Area.id).filter(Area.parent_id.in_(d_ids)).all()
+    return d_ids + [c[0] for c in children]
+
+
+# --- Health & Regions ---
 @router.get("/health", tags=["System"])
 def health_check():
     return {
@@ -93,6 +118,15 @@ def health_check():
         "version": settings.app_version,
         "env": settings.env,
     }
+
+
+@router.get("/regions", tags=["GIS"])
+def list_regions():
+    return [
+        {"slug": "all", "label": "All Regions (Villupuram & Puducherry)", "center": [11.99, 79.64], "zoom": 10},
+        {"slug": "villupuram", **REGION_MAP["villupuram"]},
+        {"slug": "puducherry", **REGION_MAP["puducherry"]},
+    ]
 
 
 # --- Auth ---
@@ -116,7 +150,11 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
 # --- Dashboard Summary (FR-01 to FR-07, BR-05) ---
 @router.get("/dashboard/summary", tags=["Dashboard"])
-def dashboard_summary(db: Session = Depends(get_db)):
+def dashboard_summary(
+    region: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    area_ids = _region_area_ids(db, region)
     active_sources = db.query(DataSource).filter(DataSource.is_withdrawn.is_(False)).all()
     actual_source_ids = [s.id for s in active_sources if s.data_type == "actual"]
     sample_source_ids = [s.id for s in active_sources if s.data_type in ("sample", "simulated")]
@@ -125,44 +163,48 @@ def dashboard_summary(db: Session = Depends(get_db)):
         return sorted({s.data_type for s in active_sources if s.id in ids})
 
     # Waterbodies
+    wb_q_base = db.query(Waterbody)
+    if area_ids is not None:
+        wb_q_base = wb_q_base.filter(Waterbody.area_id.in_(area_ids)) if area_ids else wb_q_base.filter(Waterbody.id == -1)
+
     wb_actual = (
-        db.query(func.count(Waterbody.id)).filter(Waterbody.source_id.in_(actual_source_ids)).scalar()
+        wb_q_base.filter(Waterbody.source_id.in_(actual_source_ids)).count()
         if actual_source_ids else 0
     )
     wb_sample = (
-        db.query(func.count(Waterbody.id)).filter(Waterbody.source_id.in_(sample_source_ids)).scalar()
+        wb_q_base.filter(Waterbody.source_id.in_(sample_source_ids)).count()
         if sample_source_ids else 0
     )
     wb_total = wb_actual + wb_sample
-    wb_sources = [s.title for s in active_sources if db.query(Waterbody.id).filter(Waterbody.source_id == s.id).first()]
-    wb_last_date = db.query(func.max(Waterbody.observed_on)).scalar()
+    wb_src_ids = [r[0] for r in wb_q_base.with_entities(Waterbody.source_id).distinct().all()]
+    wb_sources = [s.title for s in active_sources if s.id in wb_src_ids]
+    wb_last_date = wb_q_base.with_entities(func.max(Waterbody.observed_on)).scalar()
+
+    # Stations scoped to region
+    st_q = db.query(Station.id)
+    if area_ids is not None:
+        st_q = st_q.filter(Station.area_id.in_(area_ids)) if area_ids else st_q.filter(Station.id == -1)
+    scoped_station_ids = [r[0] for r in st_q.all()]
 
     # Rainfall
-    rf_count = (
-        db.query(func.count(RainfallObservation.id))
-        .filter(RainfallObservation.source_id.in_([s.id for s in active_sources]))
-        .scalar()
-        if active_sources else 0
-    )
-    rf_actual_count = (
-        db.query(func.count(RainfallObservation.id))
-        .filter(RainfallObservation.source_id.in_(actual_source_ids))
-        .scalar()
-        if actual_source_ids else 0
-    )
-    rf_min_date, rf_max_date = db.query(
+    rf_q = db.query(RainfallObservation).filter(
+        RainfallObservation.source_id.in_([s.id for s in active_sources])
+    ) if active_sources else db.query(RainfallObservation).filter(RainfallObservation.id == -1)
+    if area_ids is not None:
+        rf_q = rf_q.filter(RainfallObservation.station_id.in_(scoped_station_ids)) if scoped_station_ids else rf_q.filter(RainfallObservation.id == -1)
+
+    rf_count = rf_q.count()
+    rf_actual_count = rf_q.filter(RainfallObservation.source_id.in_(actual_source_ids)).count() if actual_source_ids else 0
+    rf_min_date, rf_max_date = rf_q.with_entities(
         func.min(RainfallObservation.observed_on), func.max(RainfallObservation.observed_on)
     ).one()
-    rf_src_ids = [r[0] for r in db.query(RainfallObservation.source_id).distinct().all()]
+    rf_src_ids = [r[0] for r in rf_q.with_entities(RainfallObservation.source_id).distinct().all()]
 
-    # Latest rainfall totals (sum non-null values in latest month)
     rf_latest_avg = None
     if rf_count > 0:
-        rows = (
-            db.query(RainfallObservation.rainfall_mm, RainfallObservation.normal_mm)
-            .filter(RainfallObservation.rainfall_mm.isnot(None))
-            .all()
-        )
+        rows = rf_q.with_entities(RainfallObservation.rainfall_mm, RainfallObservation.normal_mm).filter(
+            RainfallObservation.rainfall_mm.isnot(None)
+        ).all()
         if rows:
             total_actual = sum(r[0] for r in rows)
             norm_vals = [r[1] for r in rows if r[1] is not None]
@@ -178,26 +220,22 @@ def dashboard_summary(db: Session = Depends(get_db)):
             }
 
     # Groundwater
-    gw_count = (
-        db.query(func.count(GroundwaterObservation.id))
-        .filter(GroundwaterObservation.source_id.in_([s.id for s in active_sources]))
-        .scalar()
-        if active_sources else 0
-    )
-    gw_actual_count = (
-        db.query(func.count(GroundwaterObservation.id))
-        .filter(GroundwaterObservation.source_id.in_(actual_source_ids))
-        .scalar()
-        if actual_source_ids else 0
-    )
-    gw_min_date, gw_max_date = db.query(
+    gw_q = db.query(GroundwaterObservation).filter(
+        GroundwaterObservation.source_id.in_([s.id for s in active_sources])
+    ) if active_sources else db.query(GroundwaterObservation).filter(GroundwaterObservation.id == -1)
+    if area_ids is not None:
+        gw_q = gw_q.filter(GroundwaterObservation.station_id.in_(scoped_station_ids)) if scoped_station_ids else gw_q.filter(GroundwaterObservation.id == -1)
+
+    gw_count = gw_q.count()
+    gw_actual_count = gw_q.filter(GroundwaterObservation.source_id.in_(actual_source_ids)).count() if actual_source_ids else 0
+    gw_min_date, gw_max_date = gw_q.with_entities(
         func.min(GroundwaterObservation.observed_on), func.max(GroundwaterObservation.observed_on)
     ).one()
-    gw_src_ids = [r[0] for r in db.query(GroundwaterObservation.source_id).distinct().all()]
+    gw_src_ids = [r[0] for r in gw_q.with_entities(GroundwaterObservation.source_id).distinct().all()]
     gw_latest_depth = None
     if gw_count > 0 and gw_max_date:
         latest_depths = (
-            db.query(GroundwaterObservation.depth_mbgl)
+            gw_q.with_entities(GroundwaterObservation.depth_mbgl)
             .filter(
                 GroundwaterObservation.observed_on == gw_max_date,
                 GroundwaterObservation.depth_mbgl.isnot(None),
@@ -208,21 +246,28 @@ def dashboard_summary(db: Session = Depends(get_db)):
             gw_latest_depth = round(sum(d[0] for d in latest_depths) / len(latest_depths), 2)
 
     # Shortage reports counts (publicly safe, no personal details)
-    pending_reports = db.query(func.count(ShortageReport.id)).filter(ShortageReport.status == "pending").scalar()
-    verified_reports = db.query(func.count(ShortageReport.id)).filter(ShortageReport.status == "verified").scalar()
-    resolved_reports = db.query(func.count(ShortageReport.id)).filter(ShortageReport.status == "resolved").scalar()
+    rep_q = db.query(ShortageReport)
+    if area_ids is not None:
+        slug = (region or "").lower().strip()
+        rep_q = rep_q.filter(
+            (ShortageReport.area_id.in_(area_ids)) | (ShortageReport.area_text.ilike(f"%{slug}%"))
+        )
+    pending_reports = rep_q.filter(ShortageReport.status == "pending").count()
+    verified_reports = rep_q.filter(ShortageReport.status == "verified").count()
+    resolved_reports = rep_q.filter(ShortageReport.status == "resolved").count()
 
     # Satellite observations
-    sat_count = db.query(func.count(SatelliteObservation.id)).scalar()
-    sat_cloud_warn = (
-        db.query(func.count(SatelliteObservation.id))
-        .filter(SatelliteObservation.quality_flag == "cloud_affected")
-        .scalar()
-    )
+    sat_q = db.query(SatelliteObservation)
+    if area_ids is not None:
+        scoped_wb_ids = [r[0] for r in wb_q_base.with_entities(Waterbody.id).all()]
+        sat_q = sat_q.filter(SatelliteObservation.waterbody_id.in_(scoped_wb_ids)) if scoped_wb_ids else sat_q.filter(SatelliteObservation.id == -1)
+    sat_count = sat_q.count()
+    sat_cloud_warn = sat_q.filter(SatelliteObservation.quality_flag == "cloud_affected").count()
 
     has_non_actual = len(sample_source_ids) > 0 and len(actual_source_ids) == 0
 
     return {
+        "region": (region or "all").lower(),
         "has_any_data": (wb_total + rf_count + gw_count + pending_reports + verified_reports) > 0,
         "demo_banner_active": has_non_actual,
         "waterbodies": {
@@ -231,7 +276,7 @@ def dashboard_summary(db: Session = Depends(get_db)):
             "sample_or_simulated_count": wb_sample,
             "last_updated": wb_last_date.isoformat() if wb_last_date else None,
             "sources": wb_sources,
-            "data_types": _source_types([s.id for s in active_sources if s.title in wb_sources]),
+            "data_types": _source_types(wb_src_ids),
         },
         "rainfall": {
             "observation_count": rf_count,
@@ -269,10 +314,17 @@ def dashboard_summary(db: Session = Depends(get_db)):
 
 # --- Areas (for district boundary on map) ---
 @router.get("/areas", tags=["GIS"])
-def list_areas(level: Optional[str] = None, db: Session = Depends(get_db)):
+def list_areas(
+    level: Optional[str] = None,
+    region: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     q = db.query(Area).options(joinedload(Area.source))
     if level:
         q = q.filter(Area.level == level)
+    area_ids = _region_area_ids(db, region)
+    if area_ids is not None:
+        q = q.filter(Area.id.in_(area_ids)) if area_ids else q.filter(Area.id == -1)
     areas = q.order_by(Area.level, Area.name).all()
     return [
         {
@@ -295,6 +347,7 @@ def list_areas(level: Optional[str] = None, db: Session = Depends(get_db)):
 def list_waterbodies(
     wb_type: Optional[str] = Query(default=None, alias="type"),
     search: Optional[str] = None,
+    region: Optional[str] = None,
     format: str = Query(default="json", pattern="^(json|geojson)$"),
     db: Session = Depends(get_db),
 ):
@@ -304,6 +357,9 @@ def list_waterbodies(
         .options(joinedload(Waterbody.source), joinedload(Waterbody.area))
         .filter(DataSource.is_withdrawn.is_(False))
     )
+    area_ids = _region_area_ids(db, region)
+    if area_ids is not None:
+        q = q.filter(Waterbody.area_id.in_(area_ids)) if area_ids else q.filter(Waterbody.id == -1)
     if wb_type:
         q = q.filter(Waterbody.type == wb_type.lower())
     if search:
@@ -440,13 +496,20 @@ def get_waterbody_extent(waterbody_id: int, db: Session = Depends(get_db)):
 
 # --- Stations, Rainfall, Groundwater (FR-31 to FR-36) ---
 @router.get("/stations", tags=["Monitoring"])
-def list_stations(station_type: Optional[str] = None, db: Session = Depends(get_db)):
+def list_stations(
+    station_type: Optional[str] = None,
+    region: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     q = (
         db.query(Station)
         .join(DataSource, Station.source_id == DataSource.id)
         .options(joinedload(Station.source), joinedload(Station.area))
         .filter(DataSource.is_withdrawn.is_(False))
     )
+    area_ids = _region_area_ids(db, region)
+    if area_ids is not None:
+        q = q.filter(Station.area_id.in_(area_ids)) if area_ids else q.filter(Station.id == -1)
     if station_type:
         q = q.filter(Station.station_type == station_type.lower())
     stations = q.order_by(Station.station_type, Station.name).all()
@@ -469,6 +532,7 @@ def list_stations(station_type: Optional[str] = None, db: Session = Depends(get_
 @router.get("/rainfall", tags=["Monitoring"])
 def get_rainfall(
     station_id: Optional[int] = None,
+    region: Optional[str] = None,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
     db: Session = Depends(get_db),
@@ -476,9 +540,13 @@ def get_rainfall(
     q = (
         db.query(RainfallObservation)
         .join(DataSource, RainfallObservation.source_id == DataSource.id)
+        .join(Station, RainfallObservation.station_id == Station.id)
         .options(joinedload(RainfallObservation.station), joinedload(RainfallObservation.source))
         .filter(DataSource.is_withdrawn.is_(False))
     )
+    area_ids = _region_area_ids(db, region)
+    if area_ids is not None:
+        q = q.filter(Station.area_id.in_(area_ids)) if area_ids else q.filter(RainfallObservation.id == -1)
     if station_id is not None:
         q = q.filter(RainfallObservation.station_id == station_id)
     if date_from is not None:
@@ -614,14 +682,19 @@ def track_report(payload: ReportTrackRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/reports", response_model=List[PublicReportOut], tags=["Reports"])
-def list_public_reports(db: Session = Depends(get_db)):
+def list_public_reports(
+    region: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     """Publicly list VERIFIED reports ONLY (FR-28, BR-02, BR-07)."""
-    reports = (
-        db.query(ShortageReport)
-        .filter(ShortageReport.status == "verified")
-        .order_by(ShortageReport.shortage_date.desc(), ShortageReport.id.desc())
-        .all()
-    )
+    q = db.query(ShortageReport).filter(ShortageReport.status == "verified")
+    area_ids = _region_area_ids(db, region)
+    if area_ids is not None:
+        slug = (region or "").lower().strip()
+        q = q.filter(
+            (ShortageReport.area_id.in_(area_ids)) | (ShortageReport.area_text.ilike(f"%{slug}%"))
+        )
+    reports = q.order_by(ShortageReport.shortage_date.desc(), ShortageReport.id.desc()).all()
     return [
         PublicReportOut(
             id=r.id,

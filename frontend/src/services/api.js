@@ -53,31 +53,50 @@ async function request(path, options = {}) {
   return data;
 }
 
+function withRegion(path, region) {
+  if (!region || region === "all") return path;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}region=${encodeURIComponent(region)}`;
+}
+
 export const api = {
   health: () => request("/health"),
+  regions: () => request("/regions"),
   login: (username, password) =>
     request("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
-  dashboardSummary: () => request("/dashboard/summary"),
-  areas: (level) => request(`/areas${level ? `?level=${encodeURIComponent(level)}` : ""}`),
-  waterbodies: ({ type, search, format = "json" } = {}) => {
+  dashboardSummary: (region) => request(withRegion("/dashboard/summary", region)),
+  areas: (level, region) =>
+    request(withRegion(`/areas${level ? `?level=${encodeURIComponent(level)}` : ""}`, region)),
+  waterbodies: ({ type, search, region, format = "json" } = {}) => {
     const params = new URLSearchParams();
     if (type) params.set("type", type);
     if (search) params.set("search", search);
+    if (region && region !== "all") params.set("region", region);
     if (format) params.set("format", format);
     return request(`/waterbodies?${params.toString()}`);
   },
   waterbodyExtent: (id) => request(`/waterbodies/${id}/extent`),
-  stations: (stationType) =>
-    request(`/stations${stationType ? `?station_type=${encodeURIComponent(stationType)}` : ""}`),
-  rainfall: (stationId) =>
-    request(`/rainfall${stationId ? `?station_id=${encodeURIComponent(stationId)}` : ""}`),
+  stations: (stationType, region) =>
+    request(
+      withRegion(
+        `/stations${stationType ? `?station_type=${encodeURIComponent(stationType)}` : ""}`,
+        region
+      )
+    ),
+  rainfall: (stationId, region) =>
+    request(
+      withRegion(
+        `/rainfall${stationId ? `?station_id=${encodeURIComponent(stationId)}` : ""}`,
+        region
+      )
+    ),
   groundwater: (stationId) =>
     request(`/groundwater${stationId ? `?station_id=${encodeURIComponent(stationId)}` : ""}`),
   submitReport: (payload) =>
     request("/reports", { method: "POST", body: JSON.stringify(payload) }),
   trackReport: (trackingCode) =>
     request("/reports/track", { method: "POST", body: JSON.stringify({ tracking_code: trackingCode }) }),
-  publicReports: () => request("/reports"),
+  publicReports: (region) => request(withRegion("/reports", region)),
   adminReports: (status) =>
     request(`/admin/reports${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   adminReviewReport: (id, status, note) =>

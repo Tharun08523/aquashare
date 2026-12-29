@@ -3,7 +3,7 @@ import { Layers, Search } from "lucide-react";
 import { DataTypeBadge } from "../components/DataTypeBadge.jsx";
 import WaterMapCanvas from "../components/WaterMapCanvas.jsx";
 
-export default function MapPage({ areas, waterbodies, stations, reports }) {
+export default function MapPage({ regionLabel = "Villupuram & Puducherry", areas, waterbodies, stations, reports }) {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [selected, setSelected] = useState(null);
@@ -30,13 +30,13 @@ export default function MapPage({ areas, waterbodies, stations, reports }) {
     <div>
       <div className="page-header">
         <div>
-          <h1>Interactive GIS Water Map</h1>
+          <h1>{regionLabel} — Interactive GIS Water Map</h1>
           <p className="page-subtitle">
-            Explore imported waterbodies, monitoring stations, and verified community reports across
-            Villupuram District. Missing feature names are labelled <em>Unnamed</em>.
+            Real OpenStreetMap district boundaries and named waterbody polygons (ODbL 1.0), plus
+            monitoring stations and verified community reports.
           </p>
         </div>
-        <DataTypeBadge type="sample" />
+        <DataTypeBadge type="actual" />
       </div>
 
       <div className="card" style={{ marginBottom: 18 }}>
