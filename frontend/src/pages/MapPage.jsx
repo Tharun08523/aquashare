@@ -15,7 +15,8 @@ export default function MapPage({ regionLabel = "Villupuram & Puducherry", areas
   });
 
   const filteredWaterbodies = useMemo(() => {
-    return waterbodies.filter((wb) => {
+    const safeList = Array.isArray(waterbodies) ? waterbodies : [];
+    return safeList.filter((wb) => {
       const matchType = typeFilter === "all" || wb.type === typeFilter;
       const matchSearch =
         !search.trim() ||

@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "/api/v1";
+const API_BASE = (import.meta.env.VITE_API_BASE || "/api/v1").replace(/\/+$/, "");
 
 function getToken() {
   return sessionStorage.getItem("aquashare_token") || "";
@@ -38,8 +38,24 @@ async function request(path, options = {}) {
     headers,
   });
 
-  const contentType = res.headers.get("content-type") || "";
-  const data = contentType.includes("application/json") ? await res.json() : await res.text();
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  const isJson = contentType.includes("application/json");
+
+  if (!isJson) {
+    const text = await res.text();
+    const looksLikeHtml = text.trimStart().toLowerCase().startsWith("<!doctype") || text.trimStart().toLowerCase().startsWith("<html");
+    if (looksLikeHtml) {
+      throw new Error(
+        `Received HTML instead of JSON from ${API_BASE}${path}. Make sure VITE_API_BASE points to your deployed FastAPI backend URL ending in /api/v1.`
+      );
+    }
+    if (!res.ok) {
+      throw new Error(text || `Request failed (${res.status})`);
+    }
+    throw new Error(`Unexpected non-JSON response (${contentType || "unknown"}) from ${path}`);
+  }
+
+  const data = await res.json();
 
   if (!res.ok) {
     const message =

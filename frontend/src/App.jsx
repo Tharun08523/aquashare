@@ -74,13 +74,13 @@ export default function App() {
         api.rainfall(undefined, region),
         api.sources(),
       ]);
-      setSummary(sum);
-      setAreas(ar);
-      setWaterbodies(wb);
-      setStations(st);
-      setReports(rep);
-      setRainfall(rf);
-      setSources(src);
+      setSummary(sum && typeof sum === "object" && !Array.isArray(sum) ? sum : null);
+      setAreas(Array.isArray(ar) ? ar : []);
+      setWaterbodies(Array.isArray(wb) ? wb : []);
+      setStations(Array.isArray(st) ? st : []);
+      setReports(Array.isArray(rep) ? rep : []);
+      setRainfall(rf && typeof rf === "object" && !Array.isArray(rf) ? rf : null);
+      setSources(Array.isArray(src) ? src : []);
     } catch (err) {
       setApiError(`Could not reach AquaShare API: ${err.message}`);
     }

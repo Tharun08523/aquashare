@@ -34,11 +34,13 @@ export default function DashboardPage({
   const rf = summary?.rainfall;
   const gw = summary?.groundwater;
   const rep = summary?.reports;
+  const safeReports = Array.isArray(reports) ? reports : [];
+  const safeRainObs = Array.isArray(rainfall?.observations) ? rainfall.observations : [];
 
-  const chartData = (rainfall?.observations || [])
-    .filter((o) => o.station_id === (rainfall?.observations?.[0]?.station_id || -1))
+  const chartData = safeRainObs
+    .filter((o) => o.station_id === (safeRainObs[0]?.station_id || -1))
     .map((o) => ({
-      month: o.observed_on.slice(0, 7),
+      month: (o.observed_on || "").slice(0, 7),
       observed: o.rainfall_mm, // null stays null so Recharts leaves a visible gap
       normal: o.normal_mm,
     }));
@@ -269,7 +271,7 @@ export default function DashboardPage({
               Track a Report
             </button>
           </div>
-          {reports.length === 0 ? (
+          {safeReports.length === 0 ? (
             <div className="empty-state">No verified reports published yet.</div>
           ) : (
             <div className="table-wrap">
@@ -283,7 +285,7 @@ export default function DashboardPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {reports.slice(0, 5).map((r) => (
+                  {safeReports.slice(0, 5).map((r) => (
                     <tr key={r.id}>
                       <td><strong>{r.area_text}</strong></td>
                       <td>{r.category}</td>
